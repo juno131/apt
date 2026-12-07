@@ -160,8 +160,8 @@ function aggregate(data, ym) {
   for (const c of NEARBY) {
     const s = data.trade.filter(r => hitComplex(r, c)), j = data.rent.filter(r => hitComplex(r, c));
     o.인근단지[c.이름] = {
-      매매: s.map(r => ({ 일: r.day, 면적: r.area, 가격: r.price, 층: r.floor })),
-      전세: j.map(r => ({ 일: r.day, 면적: r.area, 가격: r.price, 층: r.floor })),
+      매매: s.map(r => ({ 일: r.day, 면적: r.area, 가격: r.price, 층: r.floor, 단지: r.apt, 동: r.umd })),
+      전세: j.map(r => ({ 일: r.day, 면적: r.area, 가격: r.price, 층: r.floor, 단지: r.apt, 동: r.umd })),
       후보: {}
     };
     if (!s.length && !j.length) {   // 못 찾았을 때: ① 이름이 비슷한 단지(전체 동) ② 지정한 동의 단지들 — 이름 확인용
@@ -174,6 +174,14 @@ function aggregate(data, ym) {
           o.인근단지[c.이름].후보[k] = (o.인근단지[c.이름].후보[k] || 0) + 1;
         }
       }
+    }
+  }
+  // 진단(임시): 분당(41135) 전용 45~66㎡(=20평대) 거래 단지 이름 전수 — 설정 이름 확인용
+  o.분당20평 = {};
+  for (const r of data.trade) {
+    if (r.code === '41135' && r.area >= 45 && r.area <= 66) {
+      const k = (r.umd || '?') + ' · ' + r.apt;
+      o.분당20평[k] = (o.분당20평[k] || 0) + 1;
     }
   }
   return o;
@@ -395,7 +403,7 @@ const nearbyOut = NEARBY.map(c => {
     const out2 = [];
     for (const ym of [...shown].reverse()) {
       const rows = store.월[ym]?.인근단지?.[c.이름]?.[kind] || [];
-      for (const t of rows) out2.push({ 날짜: `${ym.slice(2,4)}.${ym.slice(4)}.${pad2(t.일)}`, 가격: r2(eok(t.가격)), 면적: t.면적, 층: t.층 });
+      for (const t of rows) out2.push({ 날짜: `${ym.slice(2,4)}.${ym.slice(4)}.${pad2(t.일)}`, 가격: r2(eok(t.가격)), 면적: t.면적, 층: t.층, 단지: t.단지, 동: t.동 });
       if (out2.length >= 10) break;
     }
     return out2.slice(0, 10);
@@ -439,7 +447,12 @@ const out = {
     가격차, 부대비용, 필요자금: (가격차 != null && 부대비용 != null) ? r2(가격차 + 부대비용) : null,
     가격차시리즈: shown.map((_, i) => (mineS[i] != null && tgtS[i] != null) ? r2(tgtS[i] - mineS[i]) : null)
   },
-  인근단지: nearbyOut
+  인근단지: nearbyOut,
+  분당20평진단: (() => {
+    const all = {};
+    for (const ym of shown) for (const [k, v] of Object.entries(store.월[ym]?.분당20평 || {})) all[k] = (all[k] || 0) + v;
+    return Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v}건)`);
+  })()
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out));
